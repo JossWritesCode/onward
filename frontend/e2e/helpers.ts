@@ -19,6 +19,7 @@ export type Account =
   | 'interview-prep'
   | 'undo-move'
   | 'tailor-resume'
+  | 'replace-resume'
   | 'settings'
   | 'landing'
   | 'progress';
@@ -35,6 +36,7 @@ const ACCOUNTS: readonly Account[] = [
   'interview-prep',
   'undo-move',
   'tailor-resume',
+  'replace-resume',
   'settings',
   'landing',
   'progress',

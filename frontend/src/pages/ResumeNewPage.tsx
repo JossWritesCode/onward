@@ -4,6 +4,7 @@ import { Link, useNavigate, useSearchParams } from 'react-router';
 import { ImportResumeMutation, JobApplicationsQuery } from '../graphql/operations';
 import { showNewResumeToast } from '../lib/resume/newResumeToast';
 import { RESUME_PROMPT } from '../lib/resume/prompt';
+import { useCopy } from '../lib/useCopy';
 import { ArrowLeftIcon, CheckIcon, CopyIcon, SparklesIcon } from '../components/icons';
 import { Button, Card, ErrorBanner, Field, Select, Textarea } from '../components/ui';
 
@@ -18,7 +19,7 @@ export default function ResumeNewPage() {
   const navigate = useNavigate();
   const [text, setText] = useState('');
   const [errors, setErrors] = useState<string[]>([]);
-  const [copied, setCopied] = useState(false);
+  const { copied, copy } = useCopy();
   // "Paste it in instead" on an application's page arrives with ?application=ID.
   const [searchParams] = useSearchParams();
   const [applicationId, setApplicationId] = useState(searchParams.get('application') ?? '');
@@ -30,11 +31,7 @@ export default function ResumeNewPage() {
   });
 
   async function copyPrompt() {
-    try {
-      await navigator.clipboard.writeText(RESUME_PROMPT);
-      setCopied(true);
-      setTimeout(() => setCopied(false), 2500);
-    } catch {
+    if (!(await copy(RESUME_PROMPT))) {
       setErrors(["Your browser didn't allow copying. Open the prompt below and copy it by hand."]);
     }
   }

@@ -51,6 +51,7 @@ module Types
 
     field :import_resume, mutation: Mutations::ImportResume
     field :update_tailor_instructions, mutation: Mutations::UpdateTailorInstructions
+    field :check_resume_paste, mutation: Mutations::CheckResumePaste
     field :update_resume, mutation: Mutations::UpdateResume
     field :tailor_resume, mutation: Mutations::TailorResume
     field :retailor_resume, mutation: Mutations::RetailorResume

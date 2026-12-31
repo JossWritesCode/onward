@@ -8,12 +8,15 @@ import { overflowMessage } from '../lib/resume/overflow';
 import { toStyleValues, type StyleValues } from '../lib/resume/style';
 import { PAGE_SIZES, pdfFileName, toResumeContent, type ResumeContent } from '../lib/resume/types';
 import { useResumePdf } from '../lib/resume/useResumePdf';
+import { useResumePaste } from '../lib/resume/useResumePaste';
 import { useDesignOpen } from '../lib/preferences';
 import { useMediaQuery } from '../lib/useMediaQuery';
 import DesignPanel from '../components/resume/DesignPanel';
+import PasteNotice from '../components/resume/PasteNotice';
+import ReplaceWithJson from '../components/resume/ReplaceWithJson';
 import ResumePreview from '../components/resume/ResumePreview';
 import ResumeForm from '../components/resume/ResumeForm';
-import { ArrowLeftIcon, CheckIcon, ChevronDownIcon, DownloadIcon } from '../components/icons';
+import { ArrowLeftIcon, CheckIcon, ChevronDownIcon, DownloadIcon, RefreshIcon } from '../components/icons';
 import { Button, Card, ErrorBanner, Field, Input, Select, Spinner, buttonClasses } from '../components/ui';
 
 type Existing = ResumeQueryData['resume'];
@@ -58,6 +61,9 @@ function ResumeEditor({ resume }: { resume: Existing }) {
     refetchQueries: ['Resumes', 'Board', 'JobApplications', 'JobApplication'],
   });
 
+  const setContent = (content: ResumeContent) => setDraft((current) => ({ ...current, content }));
+  const paste = useResumePaste(resume.id, draft.content, setContent);
+
   const wide = useMediaQuery('(min-width: 1024px)');
   // On phones, the form and the preview take turns.
   const [tabShown, setTabShown] = useState<'edit' | 'preview'>('edit');
@@ -73,6 +79,10 @@ function ResumeEditor({ resume }: { resume: Existing }) {
     (resume.jobApplication?.id === draft.jobApplicationId ? resume.jobApplication : null);
   const fileName = pdfFileName(draft.content, draft.title, application);
   const dirty = useMemo(() => JSON.stringify(draft) !== JSON.stringify(saved), [draft, saved]);
+  const contentDirty = useMemo(
+    () => JSON.stringify(draft.content) !== JSON.stringify(saved.content),
+    [draft.content, saved.content],
+  );
 
   // Ask before closing the tab with unsaved changes.
   useEffect(() => {
@@ -96,6 +106,7 @@ function ResumeEditor({ resume }: { resume: Existing }) {
         // blank bullets go). Take its version, unless you kept typing meanwhile.
         const fresh = toDraft(result.resume);
         setSaved(fresh);
+        paste.clearNotice();
         setDraft((current) => (current === sent ? fresh : current));
       } else {
         setErrors(result?.errors ?? [{ message: 'Something went wrong. Try again.' }]);
@@ -254,15 +265,46 @@ function ResumeEditor({ resume }: { resume: Existing }) {
         )}
       </Card>
 
-      <ResumeForm content={draft.content} onChange={(content) => setDraft((current) => ({ ...current, content }))} />
+      <Card className="space-y-4 p-5">
+        <Button
+          ref={paste.openButton}
+          variant="secondary"
+          aria-expanded={paste.open}
+          onClick={paste.toggle}
+        >
+          <RefreshIcon /> Replace with JSON
+        </Button>
+        {paste.open && (
+          <ReplaceWithJson
+            content={draft.content}
+            draft={paste.draft}
+            setDraft={paste.setDraft}
+            unsavedEdits={contentDirty}
+            busy={paste.checking}
+            saving={saving}
+            onLoad={paste.load}
+            onCancel={paste.close}
+          />
+        )}
+      </Card>
+
+      <ResumeForm
+        content={draft.content}
+        onChange={(content) => {
+          setContent(content);
+          paste.clearNotice();
+        }}
+      />
     </>
   );
 
   const saveBar = (extra?: ReactNode) => (
     <div className="sticky bottom-0 z-10 -mx-4 space-y-2 border-t-2 border-stone-200 bg-stone-50/95 px-4 py-3 backdrop-blur dark:border-stone-800 dark:bg-stone-950/95">
       {extra}
+      {/* Down here so it's in view next to Save changes, on the Preview tab too. */}
+      <PasteNotice paste={paste} />
       <div className="flex flex-wrap items-center gap-3">
-        <Button type="submit" disabled={saving || !dirty}>
+        <Button type="submit" disabled={saving || paste.checking || !dirty}>
           {saving ? 'Saving…' : 'Save changes'}
         </Button>
         {!wide && downloadButton}

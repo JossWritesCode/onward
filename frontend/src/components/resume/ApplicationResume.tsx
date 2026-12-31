@@ -1,4 +1,4 @@
-import { useEffect, useId, useRef, useState, type FormEvent } from 'react';
+import { useEffect, useId, useRef, useState } from 'react';
 import { useMutation, useQuery } from '@apollo/client';
 import { useNavigate, useSearchParams } from 'react-router';
 import type { JobApplicationQuery } from '../../gql/graphql';
@@ -20,8 +20,11 @@ import {
   wordCount,
 } from '../../lib/resume/tailorPrompt';
 import { pdfFileName, toResumeContent } from '../../lib/resume/types';
+import { useCopy } from '../../lib/useCopy';
+import CopyByHand from '../CopyByHand';
 import { CheckIcon, CopyIcon, DownloadIcon, FileTextIcon, PencilIcon, RefreshIcon, SparklesIcon } from '../icons';
 import { Button, ButtonLink, Card, ErrorBanner, Field, Select, Textarea } from '../ui';
+import PasteReply, { EMPTY_PASTE } from './PasteReply';
 
 type Application = Pick<
   JobApplicationQuery['jobApplication'],
@@ -140,6 +143,7 @@ function Retailor({
   onClose,
 }: Props & { resume: NonNullable<Application['resume']>; onClose: () => void }) {
   const navigate = useNavigate();
+  const [reply, setReply] = useState(EMPTY_PASTE);
   const [retailorResume, { loading }] = useMutation(RetailorResumeMutation, { refetchQueries: REFETCH });
 
   async function replace(text: string) {
@@ -166,6 +170,8 @@ function Retailor({
       />
       <PasteReply
         id="retailor-reply"
+        draft={reply}
+        setDraft={setReply}
         submitLabel="Replace with this version"
         busyLabel="Replacing…"
         busy={loading}
@@ -184,6 +190,7 @@ function TailorOne({
 }: Props & { preferredBaseId: string | null }) {
   const navigate = useNavigate();
   const { data, loading } = useQuery(ResumesQuery);
+  const [reply, setReply] = useState(EMPTY_PASTE);
   const [tailorResume, { loading: tailoring }] = useMutation(TailorResumeMutation, { refetchQueries: REFETCH });
   const [chosen, setChosen] = useState(preferredBaseId ?? '');
   const [problem, setProblem] = useState<string | null>(null);
@@ -251,6 +258,8 @@ function TailorOne({
       />
       <PasteReply
         id="tailor-reply"
+        draft={reply}
+        setDraft={setReply}
         submitLabel="Make tailored resume"
         busyLabel="Making it…"
         busy={tailoring}
@@ -331,7 +340,7 @@ function CopyMessage({
   const instructions = draft ?? saved;
   const [editing, setEditing] = useState(false);
   const [updateApplication] = useMutation(UpdateJobApplicationMutation, { refetchQueries: ['JobApplication'] });
-  const [copied, setCopied] = useState(false);
+  const { copied, copy } = useCopy();
   const [byHand, setByHand] = useState<string | null>(null);
   const [save, setSave] = useState<SaveState>({ status: 'idle' });
   const missing = jobDescription.trim() === '';
@@ -350,24 +359,18 @@ function CopyMessage({
     }
   }
 
-  async function copy() {
+  async function copyMessage() {
     setByHand(null);
     // Not awaited: the browser only lets a click copy right away.
     if (unsaved) void saveJobDescription();
     const text = message(instructions);
-    try {
-      await navigator.clipboard.writeText(text);
-      setCopied(true);
-      setTimeout(() => setCopied(false), 2500);
-    } catch {
-      setByHand(text);
-    }
+    if (!(await copy(text))) setByHand(text);
   }
 
   return (
     <div className="space-y-2">
       <div className="flex flex-wrap items-center gap-3">
-        <Button variant="secondary" onClick={copy} disabled={missing}>
+        <Button variant="secondary" onClick={copyMessage} disabled={missing}>
           {copied ? <CheckIcon /> : <CopyIcon />}
           {copied ? 'Copied' : 'Copy message for ChatGPT'}
         </Button>
@@ -417,21 +420,7 @@ function CopyMessage({
           Job description saved with this application.
         </p>
       )}
-      {byHand && (
-        <div>
-          <p className="text-sm text-stone-500 dark:text-stone-400">
-            Your browser didn't allow copying. Select the message and copy it yourself:
-          </p>
-          <Textarea
-            readOnly
-            rows={8}
-            value={byHand}
-            aria-label="Message for ChatGPT"
-            className="mt-1 font-mono text-xs"
-            onFocus={(e) => e.currentTarget.select()}
-          />
-        </div>
-      )}
+      {byHand && <CopyByHand text={byHand} noun="message" label="Message for ChatGPT" />}
     </div>
   );
 }
@@ -517,66 +506,5 @@ function EditInstructions({
         </span>
       </div>
     </div>
-  );
-}
-
-/** Where ChatGPT's reply goes. `onSubmit` returns the problems, if any. */
-function PasteReply({
-  id,
-  submitLabel,
-  busyLabel,
-  busy,
-  onSubmit,
-  onCancel,
-}: {
-  id: string;
-  submitLabel: string;
-  busyLabel: string;
-  busy: boolean;
-  onSubmit: (text: string) => Promise<string[]>;
-  onCancel?: () => void;
-}) {
-  const [text, setText] = useState('');
-  const [errors, setErrors] = useState<string[]>([]);
-
-  async function handleSubmit(event: FormEvent<HTMLFormElement>) {
-    event.preventDefault();
-    setErrors([]);
-    try {
-      setErrors(await onSubmit(text));
-    } catch (caught) {
-      setErrors([caught instanceof Error ? caught.message : 'Something went wrong. Try again.']);
-    }
-  }
-
-  return (
-    <form onSubmit={handleSubmit} noValidate className="space-y-3">
-      <Field
-        label="ChatGPT's reply"
-        htmlFor={id}
-        hint="Paste the whole reply. Code-fence marks, stray commas, and curly quotes are fine."
-      >
-        <Textarea
-          id={id}
-          value={text}
-          onChange={(event) => setText(event.target.value)}
-          rows={8}
-          spellCheck={false}
-          placeholder={'```json\n{\n  "name": "...",\n  ...\n}\n```'}
-          className="font-mono text-sm"
-        />
-      </Field>
-      <ErrorBanner messages={errors} />
-      <div className="flex flex-wrap items-center gap-3">
-        <Button type="submit" disabled={busy || text.trim() === ''}>
-          <SparklesIcon /> {busy ? busyLabel : submitLabel}
-        </Button>
-        {onCancel && (
-          <Button variant="ghost" onClick={onCancel}>
-            Cancel
-          </Button>
-        )}
-      </div>
-    </form>
   );
 }
