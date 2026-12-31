@@ -24,7 +24,7 @@ import { useCopy } from '../../lib/useCopy';
 import CopyByHand from '../CopyByHand';
 import { CheckIcon, CopyIcon, DownloadIcon, FileTextIcon, PencilIcon, RefreshIcon, SparklesIcon } from '../icons';
 import { Button, ButtonLink, Card, ErrorBanner, Field, Select, Textarea } from '../ui';
-import PasteReply from './PasteReply';
+import PasteReply, { EMPTY_PASTE } from './PasteReply';
 
 type Application = Pick<
   JobApplicationQuery['jobApplication'],
@@ -143,6 +143,7 @@ function Retailor({
   onClose,
 }: Props & { resume: NonNullable<Application['resume']>; onClose: () => void }) {
   const navigate = useNavigate();
+  const [reply, setReply] = useState(EMPTY_PASTE);
   const [retailorResume, { loading }] = useMutation(RetailorResumeMutation, { refetchQueries: REFETCH });
 
   async function replace(text: string) {
@@ -169,6 +170,8 @@ function Retailor({
       />
       <PasteReply
         id="retailor-reply"
+        draft={reply}
+        setDraft={setReply}
         submitLabel="Replace with this version"
         busyLabel="Replacing…"
         busy={loading}
@@ -187,6 +190,7 @@ function TailorOne({
 }: Props & { preferredBaseId: string | null }) {
   const navigate = useNavigate();
   const { data, loading } = useQuery(ResumesQuery);
+  const [reply, setReply] = useState(EMPTY_PASTE);
   const [tailorResume, { loading: tailoring }] = useMutation(TailorResumeMutation, { refetchQueries: REFETCH });
   const [chosen, setChosen] = useState(preferredBaseId ?? '');
   const [problem, setProblem] = useState<string | null>(null);
@@ -254,6 +258,8 @@ function TailorOne({
       />
       <PasteReply
         id="tailor-reply"
+        draft={reply}
+        setDraft={setReply}
         submitLabel="Make tailored resume"
         busyLabel="Making it…"
         busy={tailoring}

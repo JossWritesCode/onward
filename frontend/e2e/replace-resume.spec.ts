@@ -42,6 +42,17 @@ async function reload(page: Page) {
   await page.reload();
 }
 
+/** Holds the server's answer to a paste until you call the function it returns. */
+async function holdPasteCheck(page: Page) {
+  let release = () => {};
+  const held = new Promise<void>((resolve) => (release = resolve));
+  await page.route('**/graphql', async (route) => {
+    if (route.request().postDataJSON()?.operationName === 'CheckResumePaste') await held;
+    await route.continue();
+  });
+  return release;
+}
+
 test.beforeEach(async ({ page }) => {
   await signIn(page, 'replace-resume');
 });
@@ -122,7 +133,7 @@ test('names missing sections and kept contact details, and Undo brings back unsa
 
   await pasteBox(page).fill('{ "name": "Dana Whitfield", "summary": "First try.", "phone": "" }');
   await page.getByRole('button', { name: 'Load into editor' }).click();
-  await expect(notice(page)).toContainText('This version has no Skills, Work experience, or Education. Your current one does.');
+  await expect(notice(page)).toContainText('This version has no Headline, Skills, Work experience, or Education. Your current one does.');
   await expect(notice(page)).toContainText('we kept what you had saved: location, phone number, email, and links.');
   await expect(page.locator('#resume-email')).toHaveValue('dana.whitfield@example.com');
 
@@ -211,4 +222,57 @@ test('when the browser blocks copying, it shows the JSON to copy by hand', async
   await expect(page.getByText("Your browser didn't allow copying. Select the JSON and copy it yourself:")).toBeVisible();
   await expect(page.getByLabel('Current JSON', { exact: true })).toHaveValue(/"name": "Dana Whitfield"/);
   await expect(page.getByRole('button', { name: 'Copied' })).toHaveCount(0);
+});
+
+test('on a phone, the paste box keeps its text and errors while you look at the Preview tab', async ({ page }) => {
+  await openBase(page);
+  await page.setViewportSize({ width: 390, height: 844 });
+  const broken = '{\n  "name": "Dana"\n  "summary": "Missing a comma"\n}';
+  await load(page, broken);
+  await expect(page.getByRole('alert')).toContainText('Line 2: missing a comma');
+
+  await page.getByRole('tab', { name: 'Preview' }).click();
+  await expect(pasteBox(page)).toHaveCount(0);
+  await page.getByRole('tab', { name: 'Edit' }).click();
+  await expect(pasteBox(page)).toHaveValue(broken);
+  await expect(page.getByRole('alert')).toContainText('Line 2: missing a comma');
+
+  // Cancel does empty it.
+  await page.getByRole('button', { name: 'Cancel' }).click();
+  await page.getByRole('button', { name: 'Replace with JSON' }).click();
+  await expect(pasteBox(page)).toHaveValue('');
+  await expect(page.getByRole('alert')).toHaveCount(0);
+});
+
+test('Cancel while a paste is being checked leaves the editor alone', async ({ page }) => {
+  await openBase(page);
+  const release = await holdPasteCheck(page);
+  await load(page, NEW_RESUME);
+  await expect(page.getByRole('button', { name: 'Loading…' })).toBeVisible();
+  await page.getByRole('button', { name: 'Cancel' }).click();
+  // Open again, so the button shows when the late answer has come in.
+  await page.getByRole('button', { name: 'Replace with JSON' }).click();
+  await expect(page.getByRole('button', { name: 'Loading…' })).toBeVisible();
+
+  release();
+  await expect(page.getByRole('button', { name: 'Load into editor' })).toBeVisible();
+  await expect(pasteBox(page)).toHaveValue('');
+  await expect(summary(page)).toHaveValue(SEEDED_SUMMARY);
+  await expect(undo(page)).toHaveCount(0);
+  await expect(page.getByText('Saved', { exact: true })).toBeVisible();
+});
+
+test('Undo brings back what you typed while a paste was being checked', async ({ page }) => {
+  await openBase(page);
+  const release = await holdPasteCheck(page);
+  await load(page, NEW_RESUME);
+  await expect(page.getByRole('button', { name: 'Loading…' })).toBeVisible();
+  await summary(page).fill('Typed while waiting.');
+  // Saving waits for the paste, so the two can't cross.
+  await expect(saveButton(page)).toBeDisabled();
+
+  release();
+  await expect(summary(page)).toHaveValue(NEW_RESUME.summary);
+  await undo(page).click();
+  await expect(summary(page)).toHaveValue('Typed while waiting.');
 });

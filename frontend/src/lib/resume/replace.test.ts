@@ -5,6 +5,7 @@ import { EMPTY_JOB, EMPTY_SECTION, toResumeContent } from './types';
 const projects = { heading: 'Projects', items: [{ title: 'Trail map', subtitle: '', date: '', bullets: [] }] };
 const full = toResumeContent({
   name: 'Dana',
+  title: 'Frontend Developer',
   summary: 'Builds things.',
   skills: [{ label: 'Languages', items: ['Ruby'] }],
   experience: [{ title: 'Developer' }],
@@ -17,8 +18,9 @@ describe('missingSections', () => {
     expect(missingSections(full, { ...full, summary: 'Reworded.' })).toEqual([]);
   });
 
-  it('names every section that would disappear, in order', () => {
+  it('names the headline and every section that would disappear, in order', () => {
     expect(missingSections(full, toResumeContent({ name: 'Dana' }))).toEqual([
+      'Headline',
       'Summary',
       'Skills',
       'Work experience',

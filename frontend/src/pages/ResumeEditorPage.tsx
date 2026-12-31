@@ -277,6 +277,8 @@ function ResumeEditor({ resume }: { resume: Existing }) {
         {paste.open && (
           <ReplaceWithJson
             content={draft.content}
+            draft={paste.draft}
+            setDraft={paste.setDraft}
             unsavedEdits={contentDirty}
             busy={paste.checking}
             saving={saving}

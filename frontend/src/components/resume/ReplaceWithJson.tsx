@@ -1,14 +1,16 @@
-import { useState } from 'react';
+import { useState, type Dispatch, type SetStateAction } from 'react';
 import type { ResumeContent } from '../../lib/resume/types';
 import { useCopy } from '../../lib/useCopy';
 import CopyByHand from '../CopyByHand';
 import { CheckIcon, CopyIcon } from '../icons';
 import { Button } from '../ui';
-import PasteReply from './PasteReply';
+import PasteReply, { type PasteDraft } from './PasteReply';
 
 /** The open "Replace with JSON" box in the resume editor. Loading fills the editor and saves nothing. */
 export default function ReplaceWithJson({
   content,
+  draft,
+  setDraft,
   unsavedEdits,
   busy,
   saving,
@@ -17,6 +19,9 @@ export default function ReplaceWithJson({
 }: {
   /** What's in the editor now, saved or not. */
   content: ResumeContent;
+  /** What's in the paste box. */
+  draft: PasteDraft;
+  setDraft: Dispatch<SetStateAction<PasteDraft>>;
   unsavedEdits: boolean;
   busy: boolean;
   saving: boolean;
@@ -54,6 +59,8 @@ export default function ReplaceWithJson({
       {byHand && <CopyByHand text={byHand} noun="JSON" label="Current JSON" />}
       <PasteReply
         id="replace-json"
+        draft={draft}
+        setDraft={setDraft}
         label="New resume JSON"
         hint="Code-fence marks, stray commas, and curly quotes are fine."
         describedBy="replace-json-note"
@@ -61,7 +68,8 @@ export default function ReplaceWithJson({
         busyLabel="Loading…"
         busy={busy}
         disabled={saving}
-        autoFocus
+        // Not when you come back from the Preview tab with something already pasted.
+        autoFocus={draft.text === ''}
         onSubmit={onLoad}
         onCancel={onCancel}
       />

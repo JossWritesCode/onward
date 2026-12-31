@@ -1,16 +1,23 @@
-import { useState, type ReactNode } from 'react';
+import type { Dispatch, ReactNode, SetStateAction } from 'react';
 import { SparklesIcon } from '../icons';
 import { Button, ErrorBanner, Field, Textarea } from '../ui';
 
+/** What's in a paste box, and what was wrong with it. */
+export type PasteDraft = { text: string; errors: string[] };
+export const EMPTY_PASTE: PasteDraft = { text: '', errors: [] };
+
 /**
  * A box to paste resume JSON into, with a button that hands it over.
- * `onSubmit` returns the problems, if any.
+ * `onSubmit` returns the problems, if any. The parent keeps the draft, so it
+ * can outlive the box, like when the editor switches tabs on a phone.
  *
  * It isn't a <form>, because the resume editor around it already is one, and
  * a form can't sit inside another. Its button never submits the outer form.
  */
 export default function PasteReply({
   id,
+  draft,
+  setDraft,
   label = "ChatGPT's reply",
   hint = 'Paste the whole reply. Code-fence marks, stray commas, and curly quotes are fine.',
   submitLabel,
@@ -23,6 +30,8 @@ export default function PasteReply({
   onCancel,
 }: {
   id: string;
+  draft: PasteDraft;
+  setDraft: Dispatch<SetStateAction<PasteDraft>>;
   label?: string;
   hint?: ReactNode;
   submitLabel: string;
@@ -36,8 +45,8 @@ export default function PasteReply({
   onSubmit: (text: string) => Promise<string[]>;
   onCancel?: () => void;
 }) {
-  const [text, setText] = useState('');
-  const [errors, setErrors] = useState<string[]>([]);
+  const { text, errors } = draft;
+  const setErrors = (errors: string[]) => setDraft((current) => ({ ...current, errors }));
 
   async function submit() {
     setErrors([]);
@@ -54,7 +63,10 @@ export default function PasteReply({
         <Textarea
           id={id}
           value={text}
-          onChange={(event) => setText(event.target.value)}
+          onChange={(event) => {
+            const text = event.target.value;
+            setDraft((current) => ({ ...current, text }));
+          }}
           rows={8}
           spellCheck={false}
           autoFocus={autoFocus}

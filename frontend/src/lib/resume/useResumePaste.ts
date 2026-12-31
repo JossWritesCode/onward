@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { useMutation } from '@apollo/client';
+import { EMPTY_PASTE } from '../../components/resume/PasteReply';
 import { CheckResumePasteMutation } from '../../graphql/operations';
 import { keptContactMessage, missingSections, missingSectionsMessage } from './replace';
 import { toResumeContent, type ResumeContent } from './types';
@@ -19,6 +20,8 @@ export type ResumePaste = ReturnType<typeof useResumePaste>;
 export function useResumePaste(resumeId: string, content: ResumeContent, setContent: (content: ResumeContent) => void) {
   const [checkPaste, { loading: checking }] = useMutation(CheckResumePasteMutation);
   const [open, setOpen] = useState(false);
+  // Kept here, not in the box, since the box goes away on the Preview tab on phones.
+  const [draft, setDraft] = useState(EMPTY_PASTE);
   const [notice, setNotice] = useState<Notice | null>(null);
   // Goes up when the paste box closes, so an answer that arrives after Cancel is ignored.
   const attempt = useRef(0);
@@ -40,8 +43,15 @@ export function useResumePaste(resumeId: string, content: ResumeContent, setCont
   /** Puts pasted JSON in the editor, unsaved. Returns the problems, if any. */
   async function load(text: string): Promise<string[]> {
     const thisAttempt = attempt.current;
-    const result = (await checkPaste({ variables: { id: resumeId, text } })).data?.checkResumePaste;
-    if (thisAttempt !== attempt.current) return [];
+    const cancelled = () => thisAttempt !== attempt.current;
+    let result;
+    try {
+      result = (await checkPaste({ variables: { id: resumeId, text } })).data?.checkResumePaste;
+    } catch (caught) {
+      if (cancelled()) return [];
+      throw caught;
+    }
+    if (cancelled()) return [];
     if (!result?.content) return result?.errors.map((error) => error.message) ?? ['Something went wrong. Try again.'];
 
     const loaded = toResumeContent(result.content);
@@ -57,12 +67,14 @@ export function useResumePaste(resumeId: string, content: ResumeContent, setCont
       missing: missingSectionsMessage(missingSections(before, loaded)),
     });
     setOpen(false);
+    setDraft(EMPTY_PASTE);
     return [];
   }
 
   function close() {
     attempt.current += 1;
     setOpen(false);
+    setDraft(EMPTY_PASTE);
     openButton.current?.focus();
   }
 
@@ -77,6 +89,8 @@ export function useResumePaste(resumeId: string, content: ResumeContent, setCont
     toggle: () => (open ? close() : setOpen(true)),
     close,
     checking,
+    draft,
+    setDraft,
     load,
     undo,
     notice,

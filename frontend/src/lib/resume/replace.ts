@@ -27,9 +27,10 @@ function hasText(value: unknown): boolean {
   return false;
 }
 
-/** The names of the sections with something in them, by a key to compare them with. */
+/** The names of the sections with something in them, by a key to compare them with. The headline counts too. */
 function filledSections(content: ResumeContent) {
   const names = new Map<string, string>();
+  if (hasText(content.title)) names.set('headline', 'Headline');
   if (hasText(content.summary)) names.set('summary', 'Summary');
   if (hasText(content.skills)) names.set('skills', 'Skills');
   if (hasText(content.experience)) names.set('experience', 'Work experience');
