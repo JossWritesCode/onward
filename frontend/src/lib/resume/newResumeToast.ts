@@ -1,19 +1,7 @@
 import { client } from '../../apollo';
 import { LogActivityMutation } from '../../graphql/operations';
 import { celebrateWin, showToast } from '../celebrate';
-
-const FIELD_NAMES: Record<string, string> = {
-  name: 'name',
-  location: 'location',
-  phone: 'phone number',
-  email: 'email',
-  links: 'links',
-};
-
-function list(words: string[]) {
-  if (words.length <= 1) return words.join('');
-  return `${words.slice(0, -1).join(', ')}${words.length > 2 ? ',' : ''} and ${words[words.length - 1]}`;
-}
+import { contactFieldList } from './replace';
 
 /**
  * A toast with a "Log a win: tailored resume" button. The win is only logged
@@ -46,10 +34,9 @@ function showResumeToast(title: string, body: string, application?: { id: string
 
 /** After a pasted resume is saved. */
 export function showNewResumeToast(filledFields: readonly string[], application?: { id: string; company: string } | null) {
-  const filled = filledFields.map((field) => FIELD_NAMES[field] ?? field);
   const body =
-    filled.length > 0
-      ? `Your ${list(filled)} came from your last resume. Give everything a read-through.`
+    filledFields.length > 0
+      ? `Your ${contactFieldList(filledFields)} came from your last resume. Give everything a read-through.`
       : 'Give it a read-through, then download your PDF.';
   showResumeToast(application ? `Resume saved for ${application.company}` : 'Resume saved', body, application);
 }

@@ -1318,6 +1318,21 @@ export const ImportResumeMutation = graphql(`
   }
 `);
 
+// Reads JSON pasted over a resume in the editor. It saves nothing: the content
+// goes into the editor, and UpdateResume keeps it.
+export const CheckResumePasteMutation = graphql(`
+  mutation CheckResumePaste($id: ID!, $text: String!) {
+    checkResumePaste(id: $id, text: $text) {
+      content
+      filledFields
+      errors {
+        field
+        message
+      }
+    }
+  }
+`);
+
 export const UpdateResumeMutation = graphql(`
   mutation UpdateResume($id: ID!, $input: ResumeInput!) {
     updateResume(id: $id, input: $input) {

@@ -42,6 +42,17 @@ If Format finds a problem, it names the line to look at. Asking the AI to "reply
 
 **To fit one page,** open **Design** above the preview and pick **Tight**, or use **Fine-tune**. The Compact template fits the most.
 
+## Replacing a resume with new JSON
+
+If an AI has rewritten your whole resume, you can paste its version over the one you have:
+
+1. Open the resume and click **Replace with JSON**. **Copy current JSON** gives you what's there now, to hand to the AI.
+2. Paste in the whole new version and click **Load into editor**. It replaces everything, so anything you leave out is removed. Contact details you leave blank keep their saved values.
+3. Look it over in the preview. If a section went missing, Onward tells you which one.
+4. Click **Save changes** to keep it, or **Undo** to go back to what you had. Nothing is saved until you do, and **Undo** is there until you save or edit the content.
+
+The resume's name, design, and linked application stay the same.
+
 ## Tailoring a resume for a job
 
 Open the application, and in its Resume section:

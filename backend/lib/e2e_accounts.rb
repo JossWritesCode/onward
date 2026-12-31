@@ -26,6 +26,7 @@ module E2eAccounts
     interview-prep
     undo-move
     tailor-resume
+    replace-resume
     settings
     landing
     progress

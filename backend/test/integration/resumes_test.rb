@@ -566,4 +566,75 @@ class ResumesTest < ActionDispatch::IntegrationTest
       assert_nil reset["tailorInstructions"]
     end
   end
+
+  # --- Replacing a resume's content from the editor ------------------------
+
+  CHECK_PASTE = <<~GRAPHQL
+    mutation($id: ID!, $text: String!) {
+      checkResumePaste(id: $id, text: $text) { content filledFields errors { field message } }
+    }
+  GRAPHQL
+
+  def check_paste(resume, text)
+    graphql(CHECK_PASTE, variables: { id: resume.id.to_s, text: }).dig("data", "checkResumePaste")
+  end
+
+  test "checking a paste returns the new content and saves nothing, for base and tailored resumes" do
+    base = Resume.import(@user, PASTE).first
+    tailored, = base.tailor_for(application)
+
+    [ base, tailored ].each do |resume|
+      before = resume.reload.attributes
+
+      result = check_paste(resume, TAILORED_REPLY)
+
+      assert_empty result["errors"]
+      assert_equal "Frontend Engineer, Design Systems", result.dig("content", "title")
+      assert_equal [ "React", "Storybook" ], result.dig("content", "skills", 0, "items")
+      assert_equal %w[location phone email links], result["filledFields"]
+      assert_equal "dana@example.com", result.dig("content", "email")
+      assert_equal before, resume.reload.attributes
+    end
+    assert_equal 2, @user.resumes.count
+  end
+
+  test "checking a paste keeps contact details from that resume, not the most recent one" do
+    resume = Resume.import(@user, PASTE).first
+    newer = resume.duplicate
+    newer.update!(content: newer.content.merge("phone" => "+1 902 555 0199"), updated_at: 1.minute.from_now)
+
+    result = check_paste(resume, '{ "name": "Dana W.", "email": "new@example.com" }')
+
+    assert_equal %w[location phone links], result["filledFields"]
+    assert_equal [ "Dana W.", "+1 902 555 0142", "new@example.com" ], result["content"].values_at("name", "phone", "email")
+    assert_equal [], result.dig("content", "experience"), "sections left out aren't filled in"
+  end
+
+  test "checking a broken paste says what to fix and changes nothing" do
+    resume = Resume.import(@user, PASTE).first
+    before = resume.reload.attributes
+
+    broken = check_paste(resume, "{\n  \"name\": \"Dana\"\n  \"title\": \"Dev\"\n}")
+    assert_nil broken["content"]
+    assert_empty broken["filledFields"]
+    assert_equal [ { "field" => "text", "message" => "Line 2: missing a comma." } ], broken["errors"]
+
+    wrong_shape = check_paste(resume, '{ "name": "Dana", "experience": [{ "start": "last spring" }] }')
+    assert_nil wrong_shape["content"]
+    assert_match "experience 1: \"start\" should be a date", wrong_shape["errors"].sole["message"]
+
+    assert_equal before, resume.reload.attributes
+  end
+
+  test "you can't check a paste against someone else's resume, or signed out" do
+    theirs, = Resume.import(create_user, PASTE)
+    variables = { id: theirs.id.to_s, text: '{ "name": "Mine now" }' }
+
+    result = graphql(CHECK_PASTE, variables:)
+    assert_equal "We couldn't find that.", result.dig("errors", 0, "message")
+    assert_nil result.dig("data", "checkResumePaste"), "their contact details never come back"
+
+    graphql("mutation { signOut { success } }")
+    assert_equal "You need to sign in first.", graphql(CHECK_PASTE, variables:).dig("errors", 0, "message")
+  end
 end
